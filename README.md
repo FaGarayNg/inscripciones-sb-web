@@ -137,8 +137,9 @@ Las instancias se normalizan al importar o guardar y se guardan como `Primera`,
 La exportación del panel genera `listado-alumnos.xlsx` con encabezados estilizados y
 filtro. El orden es: ingresantes con título CUD/Discapacidad (filas amarillas y en
 negrita), luego cada grupo por fecha de creación con su líder e integrantes, y por
- último los alumnos sin grupo en orden alfabético. La columna Grupo indica
-`En solitario`, `Líder · Grupo de X` o `Integrante · Grupo de X`.
+último los alumnos sin grupo en orden alfabético. Se deja una **fila en blanco**
+entre el bloque CUD y los grupos, entre cada grupo y antes del bloque final. La
+columna Grupo indica `En solitario`, `Lider: Grupo X` o `Integrante: Grupo X`.
 
 ## Variables de entorno
 
