@@ -44,19 +44,27 @@ func (h *StudentHandler) ExportStudents(w http.ResponseWriter, r *http.Request) 
 			labels[group.LeaderID] = "En solitario"
 			continue
 		}
-		labels[group.LeaderID] = "Líder · Grupo de " + leader.Name
+		labels[group.LeaderID] = "Lider: Grupo " + leader.Name
 		for _, memberID := range group.MemberIDs {
-			labels[memberID] = "Integrante · Grupo de " + leader.Name
+			labels[memberID] = "Integrante: Grupo " + leader.Name
 		}
 	}
 
 	var ordered []models.Student
 	var important []bool
+	// blankBefore[index] indica que hay una fila vacía antes de ese alumno.
+	blankBefore := make(map[int]bool)
+	pendingBlank := false
+	markBlank := func() { pendingBlank = true }
 	seen := make(map[primitive.ObjectID]bool, len(students))
 
 	addStudent := func(student models.Student, highlight bool) {
 		if seen[student.ID] {
 			return
+		}
+		if pendingBlank && len(ordered) > 0 {
+			blankBefore[len(ordered)] = true
+			pendingBlank = false
 		}
 		seen[student.ID] = true
 		ordered = append(ordered, student)
@@ -77,10 +85,18 @@ func (h *StudentHandler) ExportStudents(w http.ResponseWriter, r *http.Request) 
 	for _, student := range cud {
 		addStudent(student, true)
 	}
+	// Separador entre el bloque CUD y los grupos.
+	if len(cud) > 0 {
+		markBlank()
+	}
 
 	// Los grupos ya vienen ordenados por fecha de creación; dentro de cada uno,
 	// líder primero y después sus integrantes en el orden en que fueron aceptados.
-	for _, group := range groups {
+	// Una fila en blanco separa un grupo del siguiente.
+	for groupIndex, group := range groups {
+		if groupIndex > 0 {
+			markBlank()
+		}
 		if leader, ok := byID[group.LeaderID]; ok {
 			addStudent(leader, false)
 		}
@@ -89,6 +105,11 @@ func (h *StudentHandler) ExportStudents(w http.ResponseWriter, r *http.Request) 
 				addStudent(member, false)
 			}
 		}
+	}
+
+	// Separador antes del bloque final de alumnos sin grupo.
+	if len(groups) > 0 {
+		markBlank()
 	}
 
 	// Los alumnos sin grupo y no CUD cierran el listado en orden alfabético.
@@ -133,8 +154,12 @@ func (h *StudentHandler) ExportStudents(w http.ResponseWriter, r *http.Request) 
 	}
 	f.SetRowHeight("Hoja1", 1, 24)
 
+	row := 2
 	for index, student := range ordered {
-		row := index + 2
+		if blankBefore[index] {
+			// Fila vacía: no se escribe ninguna celda, queda como separador.
+			row++
+		}
 		values := []string{
 			student.Name,
 			student.Email,
@@ -149,7 +174,9 @@ func (h *StudentHandler) ExportStudents(w http.ResponseWriter, r *http.Request) 
 				f.SetCellStyle("Hoja1", cell, cell, importantStyle)
 			}
 		}
+		row++
 	}
+	lastRow := row - 1
 
 	f.SetColWidth("Hoja1", "A", "A", 38)
 	f.SetColWidth("Hoja1", "B", "B", 34)
@@ -159,9 +186,9 @@ func (h *StudentHandler) ExportStudents(w http.ResponseWriter, r *http.Request) 
 	f.SetPanes("Hoja1", &excelize.Panes{
 		Freeze: true, YSplit: 1, TopLeftCell: "A2", ActivePane: "bottomLeft",
 	})
-	_ = f.AutoFilter("Hoja1", "A1:E"+fmt.Sprintf("%d", len(ordered)+1), nil)
+	_ = f.AutoFilter("Hoja1", "A1:E"+fmt.Sprintf("%d", lastRow), nil)
 
-	legend := "Las filas resaltadas en amarillo son ingresantes con título CUD y se listan primero."
+	legend := "Las filas resaltadas en amarillo son ingresantes con título CUD y se listan primero. Una fila en blanco separa cada grupo."
 	f.NewSheet("Leyenda")
 	f.SetCellValue("Leyenda", "A1", legend)
 	f.SetColWidth("Leyenda", "A", "A", 105)
