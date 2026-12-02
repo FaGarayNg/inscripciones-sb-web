@@ -25,13 +25,18 @@ func NewAbanderadoRepository() *AbanderadoRepository {
 	}
 }
 
-// FindAll devuelve la lista completa, ordenada por nombre para que el panel
-// admin muestre un listado estable.
+// FindAll devuelve la lista completa, ordenada por el orden de subida para que
+// la lista pública muestre los aspirantes en el mismo orden en que se cargaron.
+// Los documentos sin order (anteriores al campo) quedan primero y se desempata
+// por nombre.
 func (r *AbanderadoRepository) FindAll() ([]models.Abanderado, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cursor, err := r.collection.Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "name", Value: 1}}))
+	cursor, err := r.collection.Find(ctx, bson.M{}, options.Find().SetSort(bson.D{
+		{Key: "order", Value: 1},
+		{Key: "name", Value: 1},
+	}))
 	if err != nil {
 		return nil, err
 	}
@@ -68,6 +73,33 @@ func (r *AbanderadoRepository) FindAllDNIs() ([]string, error) {
 	}
 
 	return dnIs, nil
+}
+
+// FindMaxOrder devuelve el mayor orden de subida cargado, para asignar el
+// siguiente al importar. Si la lista está vacía devuelve 0.
+func (r *AbanderadoRepository) FindMaxOrder() (int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	var result struct {
+		Max int `bson:"max"`
+	}
+	pipeline := mongo.Pipeline{
+		{{Key: "$group", Value: bson.M{"_id": nil, "max": bson.M{"$max": "$order"}}}},
+	}
+	cursor, err := r.collection.Aggregate(ctx, pipeline)
+	if err != nil {
+		return 0, err
+	}
+	defer cursor.Close(ctx)
+
+	if !cursor.Next(ctx) {
+		return 0, nil
+	}
+	if err := cursor.Decode(&result); err != nil {
+		return 0, err
+	}
+	return result.Max, nil
 }
 
 // Create inserta un abanderado y le asigna el ID generado por MongoDB.

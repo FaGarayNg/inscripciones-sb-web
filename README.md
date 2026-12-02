@@ -104,6 +104,11 @@ como archivos estáticos desde `frontend/public/`:
 En ambas, la fila 1 es el encabezado y se ignora; los datos empiezan en la fila 2.
 Los DNI repetidos se omiten y se informan en el resultado de la importación.
 
+Cada abanderado guarda un **orden de subida** (`order`): la posición en que fue
+cargado, asignada al importar y continúa en importaciones posteriores. La lista
+pública de aspirantes se devuelve y se muestra en ese orden, con una columna
+"Orden".
+
 ## Variables de entorno
 
 ### Backend (`backend/.env`, ver `backend/.env.example`)

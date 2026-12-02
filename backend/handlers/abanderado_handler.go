@@ -102,6 +102,13 @@ func (h *AbanderadoHandler) ImportAbanderados(w http.ResponseWriter, r *http.Req
 		seenDNIs[dni] = true
 	}
 
+	// El orden de subida continúa desde el último cargado.
+	nextOrder, err := h.repo.FindMaxOrder()
+	if err != nil {
+		http.Error(w, "Error al calcular el orden de subida", http.StatusInternalServerError)
+		return
+	}
+
 	var successCount int
 	var errorMessages []string
 
@@ -132,8 +139,10 @@ func (h *AbanderadoHandler) ImportAbanderados(w http.ResponseWriter, r *http.Req
 		}
 		seenDNIs[dni] = true
 
-		abanderado := models.Abanderado{Name: name, DNI: dni, Curso: curso}
+		nextOrder++
+		abanderado := models.Abanderado{Name: name, DNI: dni, Curso: curso, Order: nextOrder}
 		if err := h.repo.Create(&abanderado); err != nil {
+			nextOrder-- // No consumió número: el siguiente reutiliza este.
 			errorMessages = append(errorMessages, fmt.Sprintf("Fila %d: Error al crear abanderado: %v", i+1, err))
 			continue
 		}

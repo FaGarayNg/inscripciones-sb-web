@@ -559,6 +559,10 @@ footer { min-height: 160px; padding: 45px max(5vw,24px); display: flex; align-it
 .abanderados-table { min-width: 520px; }
 .abanderados-empty { margin: 0; padding: 22px 18px; color: var(--ink-muted); font-size: 11px; text-align: center; }
 
+/* Lista pública de aspirantes: agrega la columna de orden de subida */
+.abanderados-section .table-head, .abanderados-section .table-row { grid-template-columns: 54px 1fr 1.5fr auto; }
+.cell-order { color: var(--ink-muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+
 .groups-toolbar { margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; }
 .groups-toolbar p { margin: 0; color: var(--ink-muted); font-size: 12px; }
 .groups-toolbar p strong { color: var(--ink); }
