@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"servidor-angular/models"
@@ -42,9 +43,13 @@ func (h *AbanderadoHandler) GetAllAbanderados(w http.ResponseWriter, r *http.Req
 
 // ImportAbanderados handles POST /api/admin/abanderados/import.
 //
-// Las columnas se leen por posición, igual que en la importación de alumnos:
-// A = Nombre y apellido, B = DNI, C = Curso. Las tres son obligatorias y el
-// DNI se usa para no duplicar abanderados ya cargados.
+// La plantilla de referencia trae 4 columnas, leídas por posición:
+// A = N° (orden de subida), B = Apellido y nombre, C = DNI, D = Curso.
+// El N° indica el orden en que se cargaron; si ya está ocupado se reasigna al
+// siguiente libre, así que nunca quedan dos aspirantes con el mismo número.
+// Se aceptan también planillas viejas de 3 columnas (A = Nombre, B = DNI,
+// C = Curso), que numeran en orden de fila. El DNI se usa para no duplicar
+// abanderados ya cargados.
 func (h *AbanderadoHandler) ImportAbanderados(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(10 << 20); err != nil { // 10 MB max
 		http.Error(w, "Error al leer el archivo", http.StatusBadRequest)
@@ -102,11 +107,42 @@ func (h *AbanderadoHandler) ImportAbanderados(w http.ResponseWriter, r *http.Req
 		seenDNIs[dni] = true
 	}
 
-	// El orden de subida continúa desde el último cargado.
-	nextOrder, err := h.repo.FindMaxOrder()
+	// Órdenes ya ocupados: el N° del archivo se usa si está libre y, si no,
+	// se reasigna al siguiente número disponible.
+	usedOrders := make(map[int]bool)
+	maxOrder := 0
+	orders, err := h.repo.FindAllOrders()
 	if err != nil {
-		http.Error(w, "Error al calcular el orden de subida", http.StatusInternalServerError)
+		http.Error(w, "Error al verificar el orden de subida", http.StatusInternalServerError)
 		return
+	}
+	for _, order := range orders {
+		usedOrders[order] = true
+		if order > maxOrder {
+			maxOrder = order
+		}
+	}
+
+	// El formato lo decide el encabezado (4 columnas = plantilla nueva con N°).
+	// Si el encabezado quedó viejo pero la primera fila de datos trae 4
+	// columnas, también se toma el formato nuevo en vez de mezclar las lecturas.
+	hasOrderCol := len(rows[0]) >= 4
+	if !hasOrderCol {
+		for _, row := range rows[1:] {
+			if isEmptyRow(row) {
+				continue
+			}
+			if len(row) >= 4 {
+				hasOrderCol = true
+			}
+			break
+		}
+	}
+	requiredCols := 3
+	columnsHint := "A = Nombre y apellido, B = DNI, C = Curso"
+	if hasOrderCol {
+		requiredCols = 4
+		columnsHint = "A = N°, B = Apellido y nombre, C = DNI, D = Curso"
 	}
 
 	var successCount int
@@ -119,14 +155,31 @@ func (h *AbanderadoHandler) ImportAbanderados(w http.ResponseWriter, r *http.Req
 		if isEmptyRow(row) { // Filas separadoras: no son un error.
 			continue
 		}
-		if len(row) < 3 {
-			errorMessages = append(errorMessages, fmt.Sprintf("Fila %d: Faltan columnas", i+1))
+		if len(row) < requiredCols {
+			errorMessages = append(errorMessages,
+				fmt.Sprintf("Fila %d: Faltan columnas (se esperan %d: %s)", i+1, requiredCols, columnsHint))
 			continue
 		}
 
-		name := strings.TrimSpace(row[0])
-		dni := strings.TrimSpace(row[1])
-		curso := strings.TrimSpace(row[2])
+		var order int
+		var name, dni, curso string
+		if hasOrderCol {
+			var err error
+			order, err = strconv.Atoi(strings.TrimSpace(row[0]))
+			if err != nil || order < 1 {
+				errorMessages = append(errorMessages, fmt.Sprintf("Fila %d: El N° debe ser un número mayor a 0", i+1))
+				continue
+			}
+			name = strings.TrimSpace(row[1])
+			dni = strings.TrimSpace(row[2])
+			curso = strings.TrimSpace(row[3])
+		} else {
+			// Planillas viejas sin N°: se numeran en orden de fila.
+			order = maxOrder + 1
+			name = strings.TrimSpace(row[0])
+			dni = strings.TrimSpace(row[1])
+			curso = strings.TrimSpace(row[2])
+		}
 
 		if name == "" || dni == "" || curso == "" {
 			errorMessages = append(errorMessages, fmt.Sprintf("Fila %d: Faltan campos obligatorios", i+1))
@@ -139,12 +192,20 @@ func (h *AbanderadoHandler) ImportAbanderados(w http.ResponseWriter, r *http.Req
 		}
 		seenDNIs[dni] = true
 
-		nextOrder++
-		abanderado := models.Abanderado{Name: name, DNI: dni, Curso: curso, Order: nextOrder}
+		// Si el N° pedido está ocupado, se reasigna al siguiente libre.
+		for usedOrders[order] {
+			order++
+		}
+		usedOrders[order] = true
+
+		abanderado := models.Abanderado{Name: name, DNI: dni, Curso: curso, Order: order}
 		if err := h.repo.Create(&abanderado); err != nil {
-			nextOrder-- // No consumió número: el siguiente reutiliza este.
+			delete(usedOrders, order) // No consumió número: el siguiente reutiliza este.
 			errorMessages = append(errorMessages, fmt.Sprintf("Fila %d: Error al crear abanderado: %v", i+1, err))
 			continue
+		}
+		if order > maxOrder {
+			maxOrder = order
 		}
 
 		successCount++

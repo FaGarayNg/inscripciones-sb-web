@@ -75,31 +75,33 @@ func (r *AbanderadoRepository) FindAllDNIs() ([]string, error) {
 	return dnIs, nil
 }
 
-// FindMaxOrder devuelve el mayor orden de subida cargado, para asignar el
-// siguiente al importar. Si la lista está vacía devuelve 0.
-func (r *AbanderadoRepository) FindMaxOrder() (int, error) {
+// FindAllOrders devuelve los órdenes de subida ya cargados, para detectar
+// conflictos al importar una planilla con la columna N° y reasignar el
+// siguiente número libre. Los documentos sin order no aparecen.
+func (r *AbanderadoRepository) FindAllOrders() ([]int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	var result struct {
-		Max int `bson:"max"`
-	}
-	pipeline := mongo.Pipeline{
-		{{Key: "$group", Value: bson.M{"_id": nil, "max": bson.M{"$max": "$order"}}}},
-	}
-	cursor, err := r.collection.Aggregate(ctx, pipeline)
+	values, err := r.collection.Distinct(ctx, "order", bson.M{})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	defer cursor.Close(ctx)
 
-	if !cursor.Next(ctx) {
-		return 0, nil
+	orders := make([]int, 0, len(values))
+	for _, value := range values {
+		switch n := value.(type) {
+		case int:
+			orders = append(orders, n)
+		case int32:
+			orders = append(orders, int(n))
+		case int64:
+			orders = append(orders, int(n))
+		case float64:
+			orders = append(orders, int(n))
+		}
 	}
-	if err := cursor.Decode(&result); err != nil {
-		return 0, err
-	}
-	return result.Max, nil
+
+	return orders, nil
 }
 
 // Create inserta un abanderado y le asigna el ID generado por MongoDB.

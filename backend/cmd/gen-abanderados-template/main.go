@@ -12,10 +12,12 @@
 //
 // Columnas de Hoja1 (por posición, como en la importación de alumnos):
 //
-//	A = Nombre y apellido, B = DNI, C = Curso.
+//	A = N° (orden de subida), B = Apellido y nombre, C = DNI, D = Curso.
 //
-// Curso es texto libre (por ejemplo "1° A"): no lleva lista desplegable porque
-// los cursos pueden cambiar entre ciclos lectivos.
+// El N° indica el orden en que suben los aspirantes; si ya está ocupado, la
+// importación lo reasigna al siguiente libre. Curso es texto libre (por ejemplo
+// "1° A"): no lleva lista desplegable porque los cursos pueden cambiar entre
+// ciclos lectivos.
 package main
 
 import (
@@ -32,7 +34,7 @@ const (
 	helpSheet = "Instrucciones"
 )
 
-var headers = []string{"Nombre y apellido", "DNI", "Curso"}
+var headers = []string{"N°", "APELLIDO Y NOMBRE", "DNI", "Curso"}
 
 var instructions = []string{
 	"Cómo cargar la lista de abanderados",
@@ -41,9 +43,11 @@ var instructions = []string{
 	"3. Los datos van en Hoja1, a partir de la fila 2.",
 	"4. La fila 1 es el encabezado y se ignora. Las columnas se leen por posición,",
 	"   así que el orden importa aunque cambies los textos.",
-	"5. Columnas: A = Nombre y apellido, B = DNI, C = Curso. Las tres son obligatorias.",
-	"6. El curso es texto libre, por ejemplo: 1° A, 2° B, 3° C.",
-	"7. Los DNI repetidos (en la base o entre filas) se omiten y se reportan.",
+	"5. Columnas: A = N° (orden de subida), B = Apellido y nombre, C = DNI,",
+	"   D = Curso. Las cuatro son obligatorias y el N° debe ser un número mayor a 0.",
+	"6. Si el N° de una fila ya está ocupado, se reasigna al siguiente libre.",
+	"7. El curso es texto libre, por ejemplo: 1° A, 2° B, 3° C.",
+	"8. Los DNI repetidos (en la base o entre filas) se omiten y se reportan.",
 }
 
 func main() {
@@ -78,9 +82,10 @@ func main() {
 		}
 	}
 
-	f.SetColWidth(dataSheet, "A", "A", 30)
-	f.SetColWidth(dataSheet, "B", "B", 16)
+	f.SetColWidth(dataSheet, "A", "A", 8)
+	f.SetColWidth(dataSheet, "B", "B", 30)
 	f.SetColWidth(dataSheet, "C", "C", 16)
+	f.SetColWidth(dataSheet, "D", "D", 16)
 
 	if _, err := f.NewSheet(helpSheet); err != nil {
 		log.Fatalf("no se pudo crear la hoja %s: %v", helpSheet, err)

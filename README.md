@@ -124,8 +124,9 @@ como archivos estáticos desde `frontend/public/`:
 - `plantilla-alumnos.xlsx`: columnas DNI, Nombre Completo, Instancia, Titulo y
   Escuela. Las columnas C, D y E tienen listas desplegables. Se regenera con
   `cd backend && go run ./cmd/gen-template`.
-- `plantilla-abanderados.xlsx`: columnas Nombre y apellido, DNI y Curso (las tres
-  obligatorias; Curso es texto libre, p. ej. `1° A`). Se genera con
+- `plantilla-abanderados.xlsx`: columnas N° (orden de subida), Apellido y
+  nombre, DNI y Curso (las cuatro obligatorias; Curso es texto libre, p. ej.
+  `1° A`). Se genera con
   `cd backend && go run ./cmd/gen-abanderados-template`.
 
 En ambas, la fila 1 es el encabezado y se ignora; los datos empiezan en la fila 2.
@@ -141,10 +142,12 @@ negrita), luego cada grupo por fecha de creación con su líder e integrantes, y
 entre el bloque CUD y los grupos, entre cada grupo y antes del bloque final. La
 columna Grupo indica `En solitario`, `Lider: Grupo X` o `Integrante: Grupo X`.
 
-Cada abanderado guarda un **orden de subida** (`order`): la posición en que fue
-cargado, asignada al importar y continúa en importaciones posteriores. La lista
-pública de aspirantes se devuelve y se muestra en ese orden, con una columna
-"Orden".
+Cada abanderado guarda un **orden de subida** (`order`): al importar se toma de
+la columna `N°` de la planilla; si ese número ya está ocupado (por otro
+aspirante cargado o repetido en el mismo archivo) se reasigna al siguiente libre,
+así que nunca quedan dos filas con el mismo número. Las planillas viejas sin `N°`
+se numeran en orden de fila. La lista pública de aspirantes se devuelve y se
+muestra en ese orden, con una columna "Orden".
 
 ## Variables de entorno
 
